@@ -1,0 +1,31 @@
+from django.urls import path
+from .views import analytics_views, oauth_views
+
+urlpatterns = [
+    path('websites/', analytics_views.analytics_websites_list_view, name='analytics-websites-list'),
+    path('overview/', analytics_views.analytics_overview_view, name='analytics-overview'),
+    path('dashboard/', analytics_views.analytics_dashboard_aggregate_view, name='analytics-dashboard'),
+    path('connections/', analytics_views.analytics_connections_matrix_view, name='analytics-connections'),
+    path('monitoring/', analytics_views.analytics_monitoring_view, name='analytics-monitoring'),
+    path('sync-history/', analytics_views.analytics_sync_history_view, name='analytics-sync-history'),
+    path('refresh-all/', analytics_views.analytics_refresh_all_view, name='analytics-refresh-all'),
+    path('website/<str:website_id>/sync-history/', analytics_views.analytics_website_sync_history_view, name='analytics-website-sync-history'),
+    path('website/<str:website_id>/', analytics_views.analytics_website_detail_view, name='analytics-website-detail'),
+    path('ga4/properties/', analytics_views.analytics_ga4_properties_view, name='analytics-ga4-properties'),
+    path('ga4/realtime/', analytics_views.analytics_ga4_realtime_all_view, name='analytics-ga4-realtime-all'),
+    path('gtm/containers/', analytics_views.analytics_gtm_containers_view, name='analytics-gtm-containers'),
+    path('gsc/properties/', analytics_views.analytics_gsc_properties_view, name='analytics-gsc-properties'),
+    path('website/<str:website_id>/ga4/', analytics_views.analytics_website_ga4_view, name='analytics-website-ga4'),
+    path('website/<str:website_id>/ga4/realtime/', analytics_views.analytics_website_ga4_realtime_view, name='analytics-website-ga4-realtime'),
+    path('website/<str:website_id>/gtm/', analytics_views.analytics_website_gtm_view, name='analytics-website-gtm'),
+    path('website/<str:website_id>/clarity/', analytics_views.analytics_website_clarity_view, name='analytics-website-clarity'),
+    path('website/<str:website_id>/gsc/', analytics_views.analytics_website_gsc_view, name='analytics-website-gsc'),
+    path('website/<str:website_id>/heatmaps/', analytics_views.analytics_website_heatmaps_view, name='analytics-website-heatmaps'),
+    path('website/<str:website_id>/traffic-sources/', analytics_views.analytics_website_traffic_sources_view, name='analytics-website-traffic-sources'),
+    path('website/<str:website_id>/visitors/', analytics_views.analytics_website_visitors_view, name='analytics-website-visitors'),
+    path('website/<str:website_id>/refresh/', analytics_views.analytics_website_refresh_view, name='analytics-website-refresh'),
+    path('google/status/', oauth_views.google_oauth_status_view, name='google-oauth-status'),
+    path('google/oauth/start/', oauth_views.google_oauth_start_view, name='google-oauth-start'),
+    path('google/oauth/callback/', oauth_views.google_oauth_callback_view, name='google-oauth-callback'),
+    path('google/discover/', oauth_views.google_discover_view, name='google-discover'),
+]

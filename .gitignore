@@ -1,0 +1,21 @@
+# Environment & secrets
+.env
+*.env.local
+*service-account*.json
+
+# Python / Django
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.sqlite3
+db.sqlite3
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+.vite/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
