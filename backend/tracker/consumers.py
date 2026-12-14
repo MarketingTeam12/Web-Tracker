@@ -1,6 +1,10 @@
 import json
+import os
 from channels.generic.websocket import AsyncWebsocketConsumer
-from django.conf import settings
+
+
+def _require_ws_auth() -> bool:
+    return os.getenv('REQUIRE_WS_AUTH', 'false').lower() == 'true'
 
 
 class SalesNotificationConsumer(AsyncWebsocketConsumer):
@@ -8,7 +12,7 @@ class SalesNotificationConsumer(AsyncWebsocketConsumer):
 
     async def connect(self):
         user = self.scope.get('user')
-        if not settings.DEBUG and (not user or not user.is_authenticated):
+        if _require_ws_auth() and (not user or not user.is_authenticated):
             await self.close(code=4401)
             return
 
@@ -43,7 +47,7 @@ class LiveVisitorConsumer(AsyncWebsocketConsumer):
 
     async def connect(self):
         user = self.scope.get('user')
-        if not settings.DEBUG and (not user or not user.is_authenticated):
+        if _require_ws_auth() and (not user or not user.is_authenticated):
             await self.close(code=4401)
             return
 
