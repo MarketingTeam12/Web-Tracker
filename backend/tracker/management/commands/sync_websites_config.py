@@ -55,6 +55,9 @@ class Command(BaseCommand):
                 cfg.save(update_fields=changed)
                 updated_configs += 1
 
+        from .sync_tracking_ids import apply_tracking_ids
+        apply_tracking_ids()
+
         self.stdout.write(
             self.style.SUCCESS(
                 f'PostgreSQL sync complete: {updated_sites} slugs updated, {updated_configs} tracking configs enriched.'
