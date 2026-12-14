@@ -26,6 +26,15 @@ interface ActivityEvent {
   timestamp: string;
 }
 
+function formatActivityMessage(ev: ActivityEvent): string {
+  // Show the website domain before the page path: "Page viewed (hanioo.cc/about.php)".
+  const path = ((ev.page_url || '/').split('?')[0]) || '/';
+  let base = ev.message || '';
+  if (base.endsWith(`(${path})`)) base = base.slice(0, -`(${path})`.length).trimEnd();
+  if (!ev.domain) return ev.message;
+  return `${base} (${ev.domain}${path})`.trim();
+}
+
 function formatEventType(raw: string): string {
   const clean = (raw || '').replace(/_/g, ' ').trim().toLowerCase();
   if (!clean) return 'Event';
@@ -311,13 +320,7 @@ export function LiveVisitorsPage() {
                   {new Date(ev.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
                 {' — '}
-                {ev.domain && (
-                  <>
-                    <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700">{ev.domain}</span>
-                    {' — '}
-                  </>
-                )}
-                <span className="text-[#212121]">{ev.message}</span>
+                <span className="text-[#212121]">{formatActivityMessage(ev)}</span>
               </div>
               <span
                 className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${getEventBadgeClass(ev.event_type)}`}
