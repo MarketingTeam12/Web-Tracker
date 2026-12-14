@@ -122,7 +122,7 @@ TRACKER_JS = r"""(function () {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: body,
-      keepalive: !!useBeacon
+      keepalive: true
     }).catch(function () {});
   }
 
@@ -227,7 +227,7 @@ TRACKER_JS = r"""(function () {
     } else {
       sendEvent('heatmap_click', { element_label: label || rawTag, metadata: meta });
     }
-  });
+  }, true); // capture phase: still fires when the site stops click propagation
 
   // Track scroll depth milestones (25%, 50%, 75%, 100%)
   var sentMilestones = {};
