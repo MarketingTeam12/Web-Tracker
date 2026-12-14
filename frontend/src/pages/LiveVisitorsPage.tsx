@@ -311,6 +311,12 @@ export function LiveVisitorsPage() {
                   {new Date(ev.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
                 {' — '}
+                {ev.domain && (
+                  <>
+                    <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700">{ev.domain}</span>
+                    {' — '}
+                  </>
+                )}
                 <span className="text-[#212121]">{ev.message}</span>
               </div>
               <span
