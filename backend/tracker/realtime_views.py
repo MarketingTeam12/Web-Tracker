@@ -124,7 +124,7 @@ def live_visitors_view(request):
 
 @api_view(['GET'])
 def visitor_sessions_list_view(request):
-    """Return persisted website visitor sessions (Active, Idle, and Offline) across tracked sites."""
+    """Return paginated website visitor sessions (Active, Idle, and Offline) across tracked sites."""
     now = timezone.now()
     LiveVisitorState.objects.filter(
         status='Active',
@@ -133,16 +133,39 @@ def visitor_sessions_list_view(request):
 
     website_id = request.query_params.get('website_id')
     status_filter = request.query_params.get('status', '').strip()
+    search = request.query_params.get('search', '').strip()
+    try:
+        page = max(1, int(request.query_params.get('page', 1)))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        page_size = min(100, max(1, int(request.query_params.get('page_size', 20))))
+    except (TypeError, ValueError):
+        page_size = 20
 
     qs = VisitorSession.objects.select_related('website', 'live_state').all()
     if website_id:
         qs = qs.filter(website_id=website_id)
     if status_filter in ('Active', 'Idle', 'Offline'):
         qs = qs.filter(live_state__status=status_filter)
+    if search:
+        qs = qs.filter(
+            Q(website__domain__icontains=search)
+            | Q(landing_page__icontains=search)
+            | Q(live_state__current_page__icontains=search)
+            | Q(source__icontains=search)
+            | Q(browser__icontains=search)
+            | Q(session_id__icontains=search)
+        )
 
     total = qs.count()
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    if page > total_pages:
+        page = total_pages
+    offset = (page - 1) * page_size
+
     rows = []
-    for s in qs[:200]:
+    for s in qs[offset:offset + page_size]:
         lv = getattr(s, 'live_state', None)
         current_status = lv.status if lv else 'Offline'
         current_page = lv.current_page if lv else (s.landing_page or '/')
@@ -167,7 +190,13 @@ def visitor_sessions_list_view(request):
             'last_seen': last_activity.isoformat(),
         })
 
-    return Response({'total': total, 'visitors': rows})
+    return Response({
+        'total': total,
+        'page': page,
+        'page_size': page_size,
+        'total_pages': total_pages,
+        'visitors': rows,
+    })
 
 
 @api_view(['GET'])
