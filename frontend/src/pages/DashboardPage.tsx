@@ -389,7 +389,19 @@ export function DashboardPage() {
               {backendConnected ? 'Custom Tracker' : 'Demo Trend'}
             </span>
           </div>
-          <div className="h-64 w-full">
+          <div
+            className="h-64 w-full"
+            style={
+              (summary?.daily_trend?.length || analyticsAgg?.ga4.daily_trend?.length)
+                ? {
+                    maxWidth: `${Math.max(
+                      320,
+                      (summary?.daily_trend?.length || analyticsAgg?.ga4.daily_trend?.length || 0) * 120
+                    )}px`,
+                  }
+                : undefined
+            }
+          >
             {(!summary?.daily_trend || summary.daily_trend.length === 0) &&
             (!analyticsAgg?.ga4.daily_trend || analyticsAgg.ga4.daily_trend.length === 0) ? (
               <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
@@ -412,8 +424,8 @@ export function DashboardPage() {
                         }))
                   }
                   margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
-                  barCategoryGap="18%"
-                  barGap={6}
+                  barCategoryGap="15%"
+                  barGap={4}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
@@ -423,15 +435,15 @@ export function DashboardPage() {
                     dataKey="pageViews"
                     name={summary?.daily_trend?.length ? 'Page Views' : 'GA4 Page Views'}
                     fill="#2563eb"
-                    radius={[6, 6, 0, 0]}
-                    maxBarSize={56}
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={28}
                   />
                   <Bar
                     dataKey="visitors"
                     name={summary?.daily_trend?.length ? 'Visitors' : 'GA4 Users'}
                     fill="#93c5fd"
-                    radius={[6, 6, 0, 0]}
-                    maxBarSize={56}
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={28}
                   />
                 </BarChart>
               </ResponsiveContainer>
@@ -489,13 +501,13 @@ export function DashboardPage() {
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={leadChartData} barCategoryGap="18%" barGap={6}>
+                <BarChart data={leadChartData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                   <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
                   <Tooltip cursor={{ fill: 'rgba(37, 99, 235, 0.06)', stroke: 'none', strokeWidth: 0 }} />
-                  <Bar dataKey="confirmedLeads" name="Confirmed Leads" fill="#2563eb" maxBarSize={75} activeBar={{ stroke: 'none', strokeWidth: 0, fillOpacity: 0.88 }} radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="intentClicks" name="Intent Clicks" fill="#93c5fd" maxBarSize={75} activeBar={{ stroke: 'none', strokeWidth: 0, fillOpacity: 0.88 }} radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="confirmedLeads" name="Confirmed Leads" fill="#2563eb" barSize={75} activeBar={{ stroke: 'none', strokeWidth: 0, fillOpacity: 0.88 }} radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="intentClicks" name="Intent Clicks" fill="#93c5fd" barSize={75} activeBar={{ stroke: 'none', strokeWidth: 0, fillOpacity: 0.88 }} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}
@@ -507,7 +519,19 @@ export function DashboardPage() {
             <h2 className="text-base font-semibold text-[#212121]">Website Performance</h2>
             <p className="text-xs text-slate-500">Response time in milliseconds (ms)</p>
           </div>
-          <div className="h-64 w-full">
+          <div
+            className="h-64 w-full"
+            style={
+              (summary?.daily_trend?.length || analyticsAgg?.ga4.daily_trend?.length)
+                ? {
+                    maxWidth: `${Math.max(
+                      320,
+                      (summary?.daily_trend?.length || analyticsAgg?.ga4.daily_trend?.length || 0) * 120
+                    )}px`,
+                  }
+                : undefined
+            }
+          >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={performanceData} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
