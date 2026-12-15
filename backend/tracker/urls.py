@@ -5,6 +5,7 @@ urlpatterns = [
     path('collect/', collect_views.collect_event_view, name='collect-event'),
     path('widget/config/', collect_views.widget_config_view, name='widget-config'),
     path('live-visitors/', realtime_views.live_visitors_view, name='live-visitors'),
+    path('visitors/', realtime_views.visitor_sessions_list_view, name='visitor-sessions-list'),
     path('events/', realtime_views.visitor_events_view, name='visitor-events'),
     path('notifications/', realtime_views.notifications_list_view, name='notifications-list'),
     path('notifications/read-all/', realtime_views.mark_all_notifications_read_view, name='notifications-read-all'),

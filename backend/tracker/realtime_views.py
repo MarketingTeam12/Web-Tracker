@@ -123,6 +123,54 @@ def live_visitors_view(request):
 
 
 @api_view(['GET'])
+def visitor_sessions_list_view(request):
+    """Return persisted website visitor sessions (Active, Idle, and Offline) across tracked sites."""
+    now = timezone.now()
+    LiveVisitorState.objects.filter(
+        status='Active',
+        last_heartbeat__lt=now - timedelta(seconds=60),
+    ).update(status='Offline')
+
+    website_id = request.query_params.get('website_id')
+    status_filter = request.query_params.get('status', '').strip()
+
+    qs = VisitorSession.objects.select_related('website', 'live_state').all()
+    if website_id:
+        qs = qs.filter(website_id=website_id)
+    if status_filter in ('Active', 'Idle', 'Offline'):
+        qs = qs.filter(live_state__status=status_filter)
+
+    total = qs.count()
+    rows = []
+    for s in qs[:200]:
+        lv = getattr(s, 'live_state', None)
+        current_status = lv.status if lv else 'Offline'
+        current_page = lv.current_page if lv else (s.landing_page or '/')
+        last_activity = lv.last_heartbeat if lv else s.last_seen
+        rows.append({
+            'id': s.id,
+            'session_id': s.session_id,
+            'visitor_token': s.visitor_token,
+            'website_id': s.website_id,
+            'website_name': s.website.name,
+            'domain': s.website.domain,
+            'landing_page': s.landing_page or '/',
+            'current_page': current_page,
+            'source': s.source or 'direct',
+            'medium': s.medium or '(none)',
+            'device_type': s.device_type or 'Desktop',
+            'browser': s.browser or 'Unknown',
+            'os': s.os or 'Unknown',
+            'country': s.country or '',
+            'status': current_status,
+            'first_seen': s.first_seen.isoformat(),
+            'last_seen': last_activity.isoformat(),
+        })
+
+    return Response({'total': total, 'visitors': rows})
+
+
+@api_view(['GET'])
 def visitor_events_view(request):
     website_id = request.query_params.get('website_id')
     qs = VisitorEvent.objects.select_related('website', 'session').all()
