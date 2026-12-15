@@ -519,19 +519,7 @@ export function DashboardPage() {
             <h2 className="text-base font-semibold text-[#212121]">Website Performance</h2>
             <p className="text-xs text-slate-500">Response time in milliseconds (ms)</p>
           </div>
-          <div
-            className="h-64 w-full"
-            style={
-              (summary?.daily_trend?.length || analyticsAgg?.ga4.daily_trend?.length)
-                ? {
-                    maxWidth: `${Math.max(
-                      320,
-                      (summary?.daily_trend?.length || analyticsAgg?.ga4.daily_trend?.length || 0) * 120
-                    )}px`,
-                  }
-                : undefined
-            }
-          >
+          <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={performanceData} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
