@@ -53,16 +53,19 @@ def _broadcast(group: str, event_type: str, payload: dict):
 
 # ── Phase 5: Live Visitor Monitoring & Timeline ──────────────────────────────
 
+def _expire_stale_live_visitors():
+    """Mark live visitors offline when last heartbeat > 60 seconds ago."""
+    LiveVisitorState.objects.filter(
+        status='Active',
+        last_heartbeat__lt=timezone.now() - timedelta(seconds=60),
+    ).update(status='Offline')
+
+
 @api_view(['GET'])
 def live_visitors_view(request):
     from analytics.services.live_tracking_service import get_live_visitors as get_redis_live
 
-    now = timezone.now()
-    # Mark visitors offline when last heartbeat > 60 seconds ago
-    LiveVisitorState.objects.filter(
-        status='Active',
-        last_heartbeat__lt=now - timedelta(seconds=60),
-    ).update(status='Offline')
+    _expire_stale_live_visitors()
 
     website_id = request.query_params.get('website_id')
     qs = LiveVisitorState.objects.select_related('website', 'session').filter(status='Active')
@@ -125,11 +128,7 @@ def live_visitors_view(request):
 @api_view(['GET'])
 def visitor_sessions_list_view(request):
     """Return paginated website visitor sessions (Active, Idle, and Offline) across tracked sites."""
-    now = timezone.now()
-    LiveVisitorState.objects.filter(
-        status='Active',
-        last_heartbeat__lt=now - timedelta(seconds=60),
-    ).update(status='Offline')
+    _expire_stale_live_visitors()
 
     website_id = request.query_params.get('website_id')
     status_filter = request.query_params.get('status', '').strip()
