@@ -38,6 +38,7 @@ function formatActivityMessage(ev: ActivityEvent): string {
 function formatEventType(raw: string): string {
   const clean = (raw || '').replace(/_/g, ' ').trim().toLowerCase();
   if (!clean) return 'Event';
+  if (clean === 'heatmap click') return 'Heatmap Clicks';
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
@@ -61,18 +62,14 @@ function getEventBadgeClass(eventType: string): string {
 
 export function LiveVisitorsPage() {
   const { liveVisitors, liveActivities, wsConnected, refreshLiveVisitors } = useRealtime();
-  const [trackingVisitors, setTrackingVisitors] = useState<TrackingVisitor[]>([]);
   const [activityFeed, setActivityFeed] = useState<ActivityEvent[]>([]);
-  const [storageBackend, setStorageBackend] = useState<string>('inmemory-fallback');
+  const [storageBackend, setStorageBackend] = useState<string>('postgresql');
   const [websiteFilter, setWebsiteFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Idle' | 'Offline'>('All');
 
   const loadTracking = async () => {
     try {
-      const [lvRes, actRes, pgEventsRes] = await Promise.all([
-        trackingApi.get<{ visitors: TrackingVisitor[]; storage_backend: string }>('/live-visitors/', {
-          params: websiteFilter ? { website: websiteFilter } : {},
-        }),
+      const [actRes, pgEventsRes] = await Promise.all([
         trackingApi.get<{ activity: ActivityEvent[] }>('/activity/', {
           params: websiteFilter ? { website: websiteFilter } : {},
         }),
@@ -87,14 +84,12 @@ export function LiveVisitorsPage() {
           }>
         >('/events/'),
       ]);
-      setTrackingVisitors(lvRes.data.visitors || []);
-      setStorageBackend(
-        liveVisitors.length > 0 ? 'postgresql' : lvRes.data.storage_backend || 'postgresql'
-      );
+      setStorageBackend('postgresql');
       const friendlyLabels: Record<string, (label: string) => string> = {
         visitor_opened: () => 'New visitor arrived',
         page_view: () => 'Page viewed',
         button_click: (lbl) => (lbl ? `Clicked "${lbl}"` : 'Button clicked'),
+        heatmap_click: (lbl) => (lbl ? `Heatmap Clicks: "${lbl}"` : 'Heatmap Clicks'),
         phone_click: () => 'Phone link clicked',
         whatsapp_click: () => 'WhatsApp link clicked',
         email_click: () => 'Email link clicked',
@@ -132,24 +127,26 @@ export function LiveVisitorsPage() {
     loadTracking();
   }, [websiteFilter, liveVisitors.length, liveActivities.length]);
 
-  const mergedVisitors: TrackingVisitor[] = [
-    ...trackingVisitors,
-    ...liveVisitors
-      .filter((lv) => !trackingVisitors.some((tv) => tv.session_id === lv.session_id))
-      .map((lv) => ({
-        website_slug: lv.domain.replace(/\./g, '-'),
-        website_name: lv.website_name,
-        domain: lv.domain,
-        visitor_id: lv.session_id,
-        session_id: lv.session_id,
-        current_page: lv.current_page,
-        device_type: lv.device_type,
-        browser: lv.browser,
-        entry_time: lv.first_seen,
-        last_activity: lv.last_heartbeat,
-        status: lv.status === 'Active' ? 'Online' : lv.status,
-      })),
-  ];
+  const mergedVisitors: TrackingVisitor[] = Array.from(
+    new Map(
+      liveVisitors.map((lv) => [
+        lv.session_id,
+        {
+          website_slug: lv.domain.replace(/\./g, '-'),
+          website_name: lv.website_name,
+          domain: lv.domain,
+          visitor_id: lv.session_id,
+          session_id: lv.session_id,
+          current_page: lv.current_page,
+          device_type: lv.device_type,
+          browser: lv.browser,
+          entry_time: lv.first_seen,
+          last_activity: lv.last_heartbeat,
+          status: lv.status === 'Active' ? 'Online' : lv.status,
+        },
+      ])
+    ).values()
+  );
 
   const filtered = mergedVisitors.filter((v) => {
     const matchesSite = !websiteFilter || v.domain === websiteFilter || v.website_slug === websiteFilter;
@@ -300,7 +297,13 @@ export function LiveVisitorsPage() {
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
-                    No live visitors online right now.
+                    {statusFilter === 'Offline'
+                      ? 'No offline visitor sessions found.'
+                      : statusFilter === 'Idle'
+                        ? 'No idle visitors right now.'
+                        : statusFilter === 'Active'
+                          ? 'No active visitors online right now.'
+                          : 'No live visitors online right now.'}
                   </td>
                 </tr>
               )}

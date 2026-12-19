@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  ArrowLeft,
   BarChart3,
   Bell,
   CheckCheck,
@@ -27,7 +28,7 @@ const NAV_ITEMS = [
   { to: '/website-traker/devices', label: 'Devices', icon: MonitorSmartphone },
   { to: '/website-traker/reports', label: 'Reports', icon: FileText },
   { to: '/website-traker/activity', label: 'Activity Log', icon: Activity },
-  { to: '/website-traker/users', label: 'Users', icon: Users },
+  { to: '/website-traker/users', label: 'Website Visitors', icon: Users },
 ];
 
 export function Layout() {
@@ -72,7 +73,7 @@ export function Layout() {
             </div>
             <div>
               <span className="text-base font-bold tracking-tight text-white">Website</span>{' '}
-              <span className="text-base font-bold tracking-tight text-[#60a5fa]">Traker</span>
+              <span className="text-base font-bold tracking-tight text-[#60a5fa]">Tracker</span>
             </div>
           </div>
           <button
@@ -112,6 +113,15 @@ export function Layout() {
               )}
             </NavLink>
           ))}
+
+          <a
+            href="https://one.honeytranslation.com/"
+            onClick={() => setMobileOpen(false)}
+            className="group mt-3 flex items-center gap-3 rounded-xl border border-white/10 px-3.5 py-2.5 text-sm font-medium text-white/85 transition-all hover:bg-[#2563eb]/20 hover:text-white"
+          >
+            <ArrowLeft className="h-5 w-5 text-[#60a5fa] transition-colors group-hover:text-white" />
+            <span>Back to Honey One</span>
+          </a>
         </nav>
       </aside>
 
@@ -224,7 +234,7 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="flex-1 bg-white p-4 sm:p-6">
+        <main className="min-w-0 flex-1 bg-white p-4 sm:p-6">
           <Outlet />
         </main>
       </div>

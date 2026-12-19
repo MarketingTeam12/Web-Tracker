@@ -238,10 +238,14 @@ def _persist_pg_event(site: dict[str, Any], event_type: str, data: dict[str, Any
             element_label=element_label,
             metadata={'button_id': data.get('button_id', ''), 'form_id': data.get('form_id', '')},
         )
+        is_first_pageview = (
+            event_type == 'page_view'
+            and not session.events.filter(event_type='page_view').exclude(event_id=event_id).exists()
+        )
         sync_daily_metrics(
             website=website,
             event_type=event_type,
-            session_created=session_created,
+            session_created=is_first_pageview,
             is_confirmed_lead=(event_type == 'form_submit'),
         )
     except Exception:

@@ -137,7 +137,7 @@ export function LiveChatWidget() {
               )}
               <div>
                 <div className="text-sm font-bold">
-                  {activeConv ? `${activeConv.visitor_name} (${activeConv.domain})` : 'Website Traker Chat'}
+                  {activeConv ? `${activeConv.visitor_name} (${activeConv.domain})` : 'Website Tracker Chat'}
                 </div>
                 <div className="text-[11px] text-white/80">
                   {activeConv ? `Status: ${activeConv.status}` : 'Live customer conversations'}

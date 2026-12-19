@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncDate
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -29,6 +29,7 @@ from .serializers import (
 from .services import check_website_uptime
 
 CLICK_EVENT_TYPES = ['heatmap_click', 'button_click', 'phone_click', 'whatsapp_click', 'email_click']
+BUTTON_CLICK_EVENT_TYPES = ['button_click', 'phone_click', 'whatsapp_click', 'email_click']
 
 RAW_TAG_LABELS = {
     'button': 'Button',
@@ -218,7 +219,7 @@ def dashboard_summary_view(request):
     )
 
     event_page_views = events_qs.filter(event_type='page_view').count()
-    event_button_clicks = events_qs.filter(event_type__in=CLICK_EVENT_TYPES).count()
+    event_button_clicks = events_qs.filter(event_type__in=BUTTON_CLICK_EVENT_TYPES).count()
     event_intent_clicks = events_qs.filter(
         event_type__in=['phone_click', 'whatsapp_click', 'email_click']
     ).count()
@@ -226,7 +227,7 @@ def dashboard_summary_view(request):
     confirmed_leads = leads_qs.count()
 
     cutoff = timezone.now() - timedelta(seconds=60)
-    LiveVisitorState.objects.filter(status='Active', last_heartbeat__lt=cutoff).update(status='Offline')
+    LiveVisitorState.objects.filter(status__in=['Active', 'Idle'], last_heartbeat__lt=cutoff).update(status='Offline')
     active_sessions = set(
         LiveVisitorState.objects.filter(status='Active', last_heartbeat__gte=cutoff)
         .values_list('session__session_id', flat=True)
@@ -251,12 +252,45 @@ def dashboard_summary_view(request):
         for r in daily_rows
     ]
 
-    by_website_rows = list(
-        events_qs.filter(event_type='page_view')
+    event_pv_by_site = {
+        r['website_id']: r
+        for r in events_qs.filter(event_type='page_view')
         .values('website_id', 'website__name', 'website__domain')
-        .annotate(page_views=Count('id'), visitors=Count('session_id', distinct=True))
-        .order_by('-page_views')[:10]
-    )
+        .annotate(page_views=Count('id'))
+    }
+    session_by_site = {
+        r['website_id']: r
+        for r in sessions_qs.values('website_id', 'website__name', 'website__domain')
+        .annotate(visitors=Count('id'))
+    }
+    daily_by_site = {
+        r['website_id']: r
+        for r in daily_qs.values('website_id', 'website__name', 'website__domain')
+        .annotate(page_views=Sum('page_views'), visitors=Sum('visitors'))
+    }
+    site_ids = set(event_pv_by_site.keys()) | set(session_by_site.keys()) | set(daily_by_site.keys())
+    by_website_rows = []
+    for sid in site_ids:
+        ev_row = event_pv_by_site.get(sid) or {}
+        ses_row = session_by_site.get(sid) or {}
+        day_row = daily_by_site.get(sid) or {}
+        site_pvs = max(day_row.get('page_views') or 0, ev_row.get('page_views') or 0)
+        site_visitors = min(max(day_row.get('visitors') or 0, ses_row.get('visitors') or 0), site_pvs)
+        by_website_rows.append({
+            'website_id': sid,
+            'website__name': ev_row.get('website__name') or ses_row.get('website__name') or day_row.get('website__name') or '',
+            'website__domain': ev_row.get('website__domain') or ses_row.get('website__domain') or day_row.get('website__domain') or '',
+            'page_views': site_pvs,
+            'visitors': site_visitors,
+        })
+    by_website_rows = sorted(
+        by_website_rows,
+        key=lambda r: (r['page_views'], r['visitors']),
+        reverse=True,
+    )[:10]
+
+    total_page_views = max(agg['page_views'] or 0, event_page_views)
+    total_visitors = min(max(agg['total_visitors'] or 0, session_visitors), total_page_views)
 
     return Response(
         {
@@ -267,9 +301,9 @@ def dashboard_summary_view(request):
             'live_websites': websites.filter(status='Live').count(),
             'down_websites': websites.filter(status='Down').count(),
             'unknown_websites': websites.filter(status='Unknown').count(),
-            'total_visitors': max(agg['total_visitors'] or 0, session_visitors),
+            'total_visitors': total_visitors,
             'live_users': len(active_sessions),
-            'page_views': max(agg['page_views'] or 0, event_page_views),
+            'page_views': total_page_views,
             'button_clicks': max(agg['button_clicks'] or 0, event_button_clicks),
             'total_leads': max(agg['total_leads'] or 0, confirmed_leads),
             'intent_clicks': max(agg['intent_clicks'] or 0, event_intent_clicks),
@@ -481,3 +515,108 @@ def reports_view(request):
 def activity_log_view(request):
     logs = ActivityLog.objects.all()[:100]
     return Response(ActivityLogSerializer(logs, many=True).data)
+
+
+def _normalize_device_category(device_type: str, os_name: str) -> str:
+    dt = (device_type or '').strip().lower()
+    os_l = (os_name or '').strip().lower()
+    if 'ipad' in dt or os_l == 'ipados':
+        return 'iPad'
+    if 'tablet' in dt:
+        return 'Tablet'
+    if 'laptop' in dt:
+        return 'Laptop'
+    if 'mobile' in dt or 'phone' in dt:
+        return 'Mobile'
+    if 'desktop' in dt:
+        return 'Desktop'
+    if os_l in ('android', 'ios'):
+        return 'Mobile'
+    if os_l in ('windows', 'macos', 'linux'):
+        return 'Desktop'
+    return 'Other'
+
+
+def _format_duration_short(seconds: float) -> str:
+    sec = max(0, int(round(seconds)))
+    if sec < 60:
+        return f'{sec}s'
+    mins, rem = divmod(sec, 60)
+    if mins < 60:
+        return f'{mins}m {rem}s'
+    hrs, mins = divmod(mins, 60)
+    return f'{hrs}h {mins}m'
+
+
+@api_view(['GET'])
+def devices_summary_view(request):
+    start_date, end_date, preset = _resolve_date_bounds(request)
+    website_id = request.query_params.get('website_id')
+
+    sessions_qs = VisitorSession.objects.filter(
+        first_seen__date__gte=start_date,
+        first_seen__date__lte=end_date,
+    )
+    if website_id and website_id != 'all':
+        sessions_qs = sessions_qs.filter(website_id=website_id)
+
+    sessions_qs = sessions_qs.annotate(
+        pv_count=Count('events', filter=Q(events__event_type='page_view'), distinct=True),
+        lead_count=Count('leads', distinct=True),
+    )
+
+    groups: dict[tuple[str, str], dict] = {}
+    total_visitors = 0
+    for s in sessions_qs.only('device_type', 'os', 'first_seen', 'last_seen'):
+        category = _normalize_device_category(s.device_type, s.os)
+        os_label = (s.os or '').strip()
+        if os_label and os_label.lower() != 'unknown':
+            device_label = f'{category} ({os_label})'
+        else:
+            device_label = category
+        key = (device_label, category)
+        entry = groups.setdefault(
+            key,
+            {
+                'device': device_label,
+                'category': category,
+                'visitors': 0,
+                'page_views': 0,
+                'leads': 0,
+                'total_duration': 0.0,
+                'bounces': 0,
+            },
+        )
+        entry['visitors'] += 1
+        entry['page_views'] += s.pv_count
+        entry['leads'] += s.lead_count
+        if s.last_seen and s.first_seen:
+            entry['total_duration'] += max(0.0, (s.last_seen - s.first_seen).total_seconds())
+        if s.pv_count <= 1:
+            entry['bounces'] += 1
+        total_visitors += 1
+
+    rows = []
+    for entry in sorted(groups.values(), key=lambda x: x['visitors'], reverse=True):
+        vis = entry['visitors']
+        pct = round((vis / total_visitors) * 100, 1) if total_visitors > 0 else 0.0
+        avg_sec = (entry['total_duration'] / vis) if vis > 0 else 0.0
+        bounce = round((entry['bounces'] / vis) * 100, 1) if vis > 0 else 0.0
+        rows.append({
+            'device': entry['device'],
+            'category': entry['category'],
+            'visitors': vis,
+            'percent': pct,
+            'page_views': entry['page_views'],
+            'leads': entry['leads'],
+            'avg_session': _format_duration_short(avg_sec) if vis > 0 else '0s',
+            'bounce_rate': f'{bounce}%',
+        })
+
+    return Response({
+        'preset': preset,
+        'start_date': start_date.isoformat(),
+        'end_date': end_date.isoformat(),
+        'total_visitors': total_visitors,
+        'devices': rows,
+    })

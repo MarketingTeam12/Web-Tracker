@@ -56,7 +56,7 @@ def _broadcast(group: str, event_type: str, payload: dict):
 def _expire_stale_live_visitors():
     """Mark live visitors offline when last heartbeat > 60 seconds ago."""
     LiveVisitorState.objects.filter(
-        status='Active',
+        status__in=['Active', 'Idle'],
         last_heartbeat__lt=timezone.now() - timedelta(seconds=60),
     ).update(status='Offline')
 
@@ -68,7 +68,7 @@ def live_visitors_view(request):
     _expire_stale_live_visitors()
 
     website_id = request.query_params.get('website_id')
-    qs = LiveVisitorState.objects.select_related('website', 'session').filter(status='Active')
+    qs = LiveVisitorState.objects.select_related('website', 'session').filter(status__in=['Active', 'Idle'])
     if website_id:
         qs = qs.filter(website_id=website_id)
 
@@ -224,9 +224,24 @@ def visitor_events_view(request):
 
 # ── Phase 6: Persistent Sales Notifications (Per-User Read Status) ───────────
 
+def _get_notification_user(request):
+    """Resolve authenticated user or shared dashboard user for notification read-status persistence."""
+    user = _get_current_user(request)
+    if user:
+        return user
+    username = request.headers.get('X-Agent-Username', '').strip()
+    if username:
+        user, _ = User.objects.get_or_create(username=username, defaults={'is_active': True})
+        return user
+    user = User.objects.filter(is_active=True).order_by('id').first()
+    if not user:
+        user, _ = User.objects.get_or_create(username='sales_agent', defaults={'is_active': True})
+    return user
+
+
 @api_view(['GET'])
 def notifications_list_view(request):
-    user = _get_current_user(request)
+    user = _get_notification_user(request)
     qs = SalesNotification.objects.select_related('website').all()
 
     website_id = request.query_params.get('website_id')
@@ -274,7 +289,7 @@ def notifications_list_view(request):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def mark_notification_read_view(request, pk):
-    user = _get_current_user(request)
+    user = _get_notification_user(request)
     if not user:
         return Response({'error': 'No user context'}, status=status.HTTP_400_BAD_REQUEST)
     notif = get_object_or_404(SalesNotification, pk=pk)
@@ -290,17 +305,25 @@ def mark_notification_read_view(request, pk):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def mark_all_notifications_read_view(request):
-    user = _get_current_user(request)
+    user = _get_notification_user(request)
     if not user:
         return Response({'error': 'No user context'}, status=status.HTTP_400_BAD_REQUEST)
     now = timezone.now()
-    for notif in SalesNotification.objects.all()[:200]:
-        NotificationReadStatus.objects.update_or_create(
-            notification=notif,
-            user=user,
-            defaults={'is_read': True, 'read_at': now},
+    all_ids = list(SalesNotification.objects.values_list('id', flat=True))
+    existing_ids = set(
+        NotificationReadStatus.objects.filter(user=user, notification_id__in=all_ids).values_list(
+            'notification_id', flat=True
         )
-    return Response({'status': 'all_read'})
+    )
+    to_create = [
+        NotificationReadStatus(notification_id=nid, user=user, is_read=True, read_at=now)
+        for nid in all_ids
+        if nid not in existing_ids
+    ]
+    if to_create:
+        NotificationReadStatus.objects.bulk_create(to_create, ignore_conflicts=True)
+    NotificationReadStatus.objects.filter(user=user, is_read=False).update(is_read=True, read_at=now)
+    return Response({'status': 'all_read', 'marked_count': len(all_ids)})
 
 
 # ── Phase 7: Lead CRM & Email Delivery Logs ──────────────────────────────────

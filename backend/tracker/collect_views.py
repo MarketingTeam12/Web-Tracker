@@ -10,6 +10,7 @@ and broadcasts real-time updates to the React dashboard over Django Channels Web
 import json
 import logging
 import time
+from datetime import timedelta
 from urllib.parse import urlparse
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
@@ -184,6 +185,12 @@ def collect_event_view(request):
     referrer = str(data.get('referrer', ''))[:500]
     source = str(data.get('source', 'direct'))[:100]
     medium = str(data.get('medium', '(none)'))[:100]
+    norm_site = website.domain.strip().lower().removeprefix('www.')
+    norm_src = source.strip().lower().split(':')[0].removeprefix('www.')
+    if norm_src and norm_src == norm_site:
+        source = 'direct'
+        if medium == 'referral':
+            medium = '(none)'
     visitor_token = str(data.get('visitor_token', session_id))[:64]
 
     session, session_created = VisitorSession.objects.get_or_create(
@@ -294,20 +301,34 @@ def collect_event_view(request):
     confirmed_lead_created = False
     if event_type in ('form_submit', 'confirmed_lead') and config.lead_tracking_enabled:
         form_type = str(data.get('form_type', 'Contact Form'))[:80]
-        lead, created = Lead.objects.get_or_create(
-            event_id=event_id,
-            defaults={
-                'website': website,
-                'session': session,
-                'name': str(data.get('name', ''))[:150],
-                'email': str(data.get('email', ''))[:254],
-                'phone': str(data.get('phone', ''))[:50],
-                'form_type': form_type,
-                'landing_page': landing_page,
-                'source': source,
-                'medium': medium,
-            },
-        )
+        lead_name = str(data.get('name', ''))[:150].strip()
+        lead_email = str(data.get('email', ''))[:254].strip()
+        lead_phone = str(data.get('phone', ''))[:50].strip()
+        dedup_cutoff = now - timedelta(seconds=60)
+        existing_lead = Lead.objects.filter(
+            website=website,
+            created_at__gte=dedup_cutoff,
+            name__iexact=lead_name,
+            email__iexact=lead_email,
+            phone=lead_phone,
+        ).first()
+        if existing_lead is not None:
+            lead, created = existing_lead, False
+        else:
+            lead, created = Lead.objects.get_or_create(
+                event_id=event_id,
+                defaults={
+                    'website': website,
+                    'session': session,
+                    'name': lead_name,
+                    'email': lead_email,
+                    'phone': lead_phone,
+                    'form_type': form_type,
+                    'landing_page': landing_page,
+                    'source': source,
+                    'medium': medium,
+                },
+            )
         if created:
             confirmed_lead_created = True
             LeadEvent.objects.create(
@@ -334,10 +355,14 @@ def collect_event_view(request):
             medium=medium,
         )
 
+    is_first_pageview = (
+        event_type == 'page_view'
+        and not session.events.filter(event_type='page_view').exclude(event_id=event_id).exists()
+    )
     sync_daily_metrics(
         website=website,
         event_type=event_type,
-        session_created=session_created,
+        session_created=is_first_pageview,
         is_confirmed_lead=confirmed_lead_created,
     )
 

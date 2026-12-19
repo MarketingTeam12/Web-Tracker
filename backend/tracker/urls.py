@@ -29,6 +29,7 @@ urlpatterns = [
     path('websites/<int:pk>/leads/', views.website_leads_view, name='website-leads'),
     path('websites/<int:pk>/heatmap/', views.website_heatmap_view, name='website-heatmap'),
     path('dashboard/summary/', views.dashboard_summary_view, name='dashboard-summary'),
+    path('devices/', views.devices_summary_view, name='devices-summary'),
     path('leads/', views.LeadEventListCreateView.as_view(), name='lead-list-create'),
     path('reports/', views.reports_view, name='reports'),
     path('activity/', views.activity_log_view, name='activity-log'),

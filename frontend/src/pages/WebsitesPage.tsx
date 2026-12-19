@@ -2,11 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpDown,
-  Eye,
   Plus,
   RefreshCw,
   Search,
-  Trash2,
 } from 'lucide-react';
 import { analyticsApi, type AnalyticsDashboardAggregateResponse } from '../api/analyticsApi';
 import { DemoBanner } from '../components/DemoBanner';
@@ -25,7 +23,6 @@ export function WebsitesPage() {
     setGlobalSearch,
     addWebsite,
     updateWebsite,
-    deleteWebsite,
     checkAllWebsitesStatus,
   } = useTracker();
 
@@ -70,7 +67,6 @@ export function WebsitesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingSite, setEditingSite] = useState<Website | null>(null);
   const [formState, setFormState] = useState({ name: '', domain: '', url: '', language: 'English' });
-  const [deleteTarget, setDeleteTarget] = useState<Website | null>(null);
 
   const filtered = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -227,13 +223,16 @@ export function WebsitesPage() {
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1160px] table-fixed text-left text-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs">
+        <div className="flex items-center justify-end border-b border-slate-100 px-4 py-1.5 text-[11px] text-slate-400 xl:hidden">
+          Scroll horizontally to view Last Checked &rarr;
+        </div>
+        <div className="w-full overflow-x-auto rounded-2xl">
+          <table className="w-full min-w-[960px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
               <tr>
-                <th className="w-16 px-4 py-3">S.No</th>
-                <th className="w-52 px-4 py-3">
+                <th className="w-14 px-4 py-3">S.No</th>
+                <th className="px-4 py-3">
                   <button
                     type="button"
                     onClick={() => toggleSort('name')}
@@ -242,8 +241,8 @@ export function WebsitesPage() {
                     Website Name <ArrowUpDown className="h-3 w-3 shrink-0" />
                   </button>
                 </th>
-                <th className="w-44 px-4 py-3">Domain</th>
-                <th className="w-28 px-4 py-3">
+                <th className="px-4 py-3">Domain</th>
+                <th className="px-4 py-3">
                   <button
                     type="button"
                     onClick={() => toggleSort('status')}
@@ -252,7 +251,7 @@ export function WebsitesPage() {
                     Status <ArrowUpDown className="h-3 w-3 shrink-0" />
                   </button>
                 </th>
-                <th className="w-28 px-4 py-3">
+                <th className="px-4 py-3 text-right">
                   <button
                     type="button"
                     onClick={() => toggleSort('visitors')}
@@ -261,10 +260,10 @@ export function WebsitesPage() {
                     Visitors <ArrowUpDown className="h-3 w-3 shrink-0" />
                   </button>
                 </th>
-                <th className="w-24 px-4 py-3 whitespace-nowrap">Live Users</th>
-                <th className="w-28 px-4 py-3 whitespace-nowrap">Page Views</th>
-                <th className="w-28 px-4 py-3 whitespace-nowrap">Button Clicks</th>
-                <th className="w-24 px-4 py-3">
+                <th className="px-4 py-3 text-right whitespace-nowrap">Live Users</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">Page Views</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">Button Clicks</th>
+                <th className="px-4 py-3 text-right">
                   <button
                     type="button"
                     onClick={() => toggleSort('leads')}
@@ -273,8 +272,7 @@ export function WebsitesPage() {
                     Leads <ArrowUpDown className="h-3 w-3 shrink-0" />
                   </button>
                 </th>
-                <th className="w-36 px-4 py-3 whitespace-nowrap">Last Checked</th>
-                <th className="w-36 px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">Last Checked</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -307,10 +305,10 @@ export function WebsitesPage() {
                   <td className="px-4 py-3">
                     <StatusBadge status={site.status} />
                   </td>
-                  <td className="px-4 py-3 font-medium">
+                  <td className="px-4 py-3 text-right font-medium tabular-nums">
                     {(site.visitors > 0 ? site.visitors : ga4BySite[site.id]?.total_users ?? 0).toLocaleString()}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 text-right tabular-nums">
                     {site.live_users > 0 ? (
                       <span className="font-semibold text-emerald-700">{site.live_users}</span>
                     ) : ga4BySite[site.id]?.active_users !== null &&
@@ -322,38 +320,17 @@ export function WebsitesPage() {
                       0
                     )}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 text-right tabular-nums">
                     {(site.page_views > 0 ? site.page_views : ga4BySite[site.id]?.page_views ?? 0).toLocaleString()}
                   </td>
-                  <td className="px-4 py-3">{site.button_clicks.toLocaleString()}</td>
-                  <td className="px-4 py-3 font-semibold text-emerald-700">{site.leads}</td>
-                  <td className="px-4 py-3 text-xs text-slate-500">{site.last_checked}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <Link
-                        to={`/website-traker/websites/${site.id}`}
-                        className="rounded-lg p-1.5 text-[#2563eb] hover:bg-blue-50"
-                        title="View details"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Link>
-                      {isDeveloper && (
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(site)}
-                          className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
-                          title="Delete website"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
-                  </td>
+                  <td className="px-4 py-3 text-right tabular-nums">{site.button_clicks.toLocaleString()}</td>
+                  <td className="px-4 py-3 text-right font-semibold text-emerald-700 tabular-nums">{site.leads}</td>
+                  <td className="px-4 py-3 text-right text-xs text-slate-500 whitespace-nowrap">{site.last_checked}</td>
                 </tr>
               ))}
               {paginated.length === 0 && (
                 <tr>
-                  <td colSpan={11} className="px-4 py-10 text-center text-sm text-slate-500">
+                  <td colSpan={10} className="px-4 py-10 text-center text-sm text-slate-500">
                     No websites match your current filters.
                   </td>
                 </tr>
@@ -469,37 +446,6 @@ export function WebsitesPage() {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-[#212121]">Delete Website?</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Are you sure you want to remove <strong>{deleteTarget.domain}</strong> from Website
-              Traker?
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  deleteWebsite(deleteTarget.id);
-                  setDeleteTarget(null);
-                }}
-                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
         </>
       )}
     </div>

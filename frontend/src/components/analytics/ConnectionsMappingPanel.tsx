@@ -23,17 +23,23 @@ import { IntegrationStatus } from './IntegrationStatus';
 function formatFriendlyError(raw: string): string {
   if (!raw) return '';
   const lower = raw.toLowerCase();
+  if (
+    lower.includes('invalid_grant') ||
+    lower.includes('expired or revoked') ||
+    lower.includes('credentials') ||
+    lower.includes('401') ||
+    lower.includes('oauth')
+  ) {
+    return 'Google authorization expired — reconnect Google';
+  }
   if (lower.includes('403') || lower.includes('forbidden') || lower.includes('permission')) {
     return 'Domain verification needed in Search Console';
   }
   if (lower.includes('429') || lower.includes('rate limit') || lower.includes('quota')) {
     return 'Rate limit reached — try again later';
   }
-  if (lower.includes('token') || lower.includes('clarity_')) {
+  if (lower.includes('clarity_') || (lower.includes('token') && !lower.includes('gtm'))) {
     return 'Clarity API token not configured';
-  }
-  if (lower.includes('credentials') || lower.includes('401') || lower.includes('oauth')) {
-    return 'Google authorization required';
   }
   return 'Connection error — click refresh to retry';
 }
@@ -279,7 +285,25 @@ export function ConnectionsMappingPanel() {
       )}
 
       {isDeveloper && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const res = await analyticsApi.get<{ authorization_url?: string; error?: string }>('/google/oauth/start/');
+                if (res.data?.authorization_url) {
+                  window.location.href = res.data.authorization_url;
+                } else {
+                  setActionMsg(res.data?.error || 'Could not start Google OAuth.');
+                }
+              } catch {
+                setActionMsg('Failed to reach /api/analytics/google/oauth/start/.');
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#212121] hover:border-[#2563eb] hover:text-[#2563eb]"
+          >
+            Reconnect Google
+          </button>
           <button
             type="button"
             disabled={syncingAll}

@@ -29,6 +29,7 @@ interface EmailLog {
   status: 'Pending' | 'Sent' | 'Failed';
   attempts: number;
   error_message: string;
+  sent_at: string | null;
   created_at: string;
 }
 
@@ -229,8 +230,8 @@ export function LeadsPage() {
           </div>
         </>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <table className="w-full min-w-[780px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Lead</th>
@@ -238,6 +239,7 @@ export function LeadsPage() {
                 <th className="px-4 py-3">Subject</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Attempts</th>
+                <th className="px-4 py-3">Sent Time</th>
                 <th className="px-4 py-3">Action</th>
               </tr>
             </thead>
@@ -249,6 +251,7 @@ export function LeadsPage() {
                   <td className="px-4 py-3 text-xs">{log.subject}</td>
                   <td className="px-4 py-3">
                     <span
+                      title={log.error_message || undefined}
                       className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                         log.status === 'Sent'
                           ? 'bg-emerald-50 text-emerald-700'
@@ -261,22 +264,29 @@ export function LeadsPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-xs">{log.attempts}</td>
+                  <td className="px-4 py-3 text-xs text-slate-500">
+                    {log.sent_at ? new Date(log.sent_at).toLocaleString() : '—'}
+                  </td>
                   <td className="px-4 py-3">
-                    {log.status === 'Failed' && (
+                    {log.status === 'Failed' ? (
                       <button
                         type="button"
                         onClick={() => apiClient.post(`/email-logs/${log.id}/retry/`).then(loadData)}
-                        className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-[#2563eb]"
+                        className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-[#2563eb] hover:bg-blue-100"
                       >
                         Retry
                       </button>
+                    ) : log.status === 'Sent' ? (
+                      <span className="text-xs font-medium text-emerald-700">Delivered</span>
+                    ) : (
+                      <span className="text-xs text-slate-500">Queued</span>
                     )}
                   </td>
                 </tr>
               ))}
               {emailLogs.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-500">
+                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
                     No email delivery logs yet.
                   </td>
                 </tr>

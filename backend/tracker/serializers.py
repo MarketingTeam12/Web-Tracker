@@ -90,7 +90,8 @@ class WebsiteSerializer(serializers.ModelSerializer):
     def get_visitors(self, obj):
         daily = self._agg(obj)['visitors'] or 0
         sessions = obj.visitor_sessions.count()
-        return max(daily, sessions)
+        page_views = self.get_page_views(obj)
+        return min(max(daily, sessions), page_views)
 
     def get_live_users(self, obj):
         cutoff = timezone.now() - timedelta(seconds=60)

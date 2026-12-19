@@ -87,7 +87,7 @@ export function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [dateRange, customStartDate, customEndDate, liveVisitors.length]);
+  }, [dateRange, customStartDate, customEndDate]);
 
   useEffect(() => {
     setLiveUpdatedAt(new Date().toLocaleTimeString());
@@ -127,9 +127,7 @@ export function DashboardPage() {
 
   const liveDataAvailable = backendConnected || wsConnected;
   const totalVisitors = summary ? summary.total_visitors : websites.reduce((acc, w) => acc + w.visitors, 0);
-  const liveUsers = liveDataAvailable
-    ? (activeLiveSessions.length > 0 ? activeLiveSessions.length : (summary?.live_users ?? 0))
-    : null;
+  const liveUsers = liveDataAvailable ? activeLiveSessions.length : null;
   const totalPageViews = summary ? summary.page_views : websites.reduce((acc, w) => acc + w.page_views, 0);
   const totalButtonClicks = summary ? summary.button_clicks : websites.reduce((acc, w) => acc + w.button_clicks, 0);
   const totalLeads = summary ? summary.total_leads : websites.reduce((acc, w) => acc + w.leads, 0);
@@ -145,32 +143,90 @@ export function DashboardPage() {
     { label: 'Total Leads', value: totalLeads.toLocaleString(), icon: Target, tone: 'bg-emerald-50 text-emerald-700' },
   ];
 
-  const topByVisitors = analyticsAgg?.websites?.length
-    ? [...analyticsAgg.websites]
-        .filter((w) => w.ga4 && w.ga4.total_users !== null)
-        .sort((a, b) => (b.ga4?.total_users ?? 0) - (a.ga4?.total_users ?? 0))
-        .slice(0, 5)
-        .map((w) => ({
-          id: w.website_id,
-          name: w.website_name,
-          domain: w.domain,
-          visitors: w.ga4?.total_users ?? 0,
-        }))
-    : [...websites].sort((a, b) => b.visitors - a.visitors).slice(0, 5);
+  const ga4Top = (analyticsAgg?.websites ?? [])
+    .filter((w) => w.ga4 && w.ga4.total_users !== null)
+    .sort((a, b) => (b.ga4?.total_users ?? 0) - (a.ga4?.total_users ?? 0))
+    .slice(0, 5)
+    .map((w) => ({
+      id: w.website_id,
+      name: w.website_name,
+      domain: w.domain,
+      visitors: w.ga4?.total_users ?? 0,
+    }));
+  const summaryTop = (summary?.page_views_by_website ?? [])
+    .slice()
+    .sort((a, b) => b.visitors - a.visitors)
+    .slice(0, 5)
+    .map((w) => ({
+      id: w.website_id,
+      name: w.website_name,
+      domain: w.domain,
+      visitors: w.visitors,
+    }));
+  const topByVisitors =
+    ga4Top.length > 0
+      ? ga4Top
+      : summaryTop.length > 0
+      ? summaryTop
+      : [...websites].sort((a, b) => b.visitors - a.visitors).slice(0, 5);
   const topByLeads = [...websites].sort((a, b) => b.leads - a.leads).slice(0, 5);
 
+  const toDateSortKey = (raw: string): string => {
+    const clean = (raw || '').split(',')[0].trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(clean)) return clean.slice(0, 10);
+    if (/^\d{8}$/.test(clean)) return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
+    const slash = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (slash) {
+      const a = Number(slash[1]);
+      const b = Number(slash[2]);
+      const y = slash[3];
+      // Support both DD/MM/YYYY (en-IN/GB) and MM/DD/YYYY (en-US)
+      const day = a > 12 ? a : b > 12 ? b : a;
+      const month = a > 12 ? b : b > 12 ? a : b;
+      return `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toISOString().slice(0, 10);
+    }
+    return clean;
+  };
+
+  const formatChartDate = (sortKey: string): string => {
+    const m = sortKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return sortKey;
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+
+  const visitorChartData = (
+    summary?.daily_trend?.length
+      ? summary.daily_trend.map((d) => {
+          const sortKey = toDateSortKey(d.date);
+          return { sortKey, label: formatChartDate(sortKey), visitors: d.visitors, pageViews: d.page_views };
+        })
+      : (analyticsAgg?.ga4.daily_trend ?? []).map((d) => {
+          const sortKey = toDateSortKey(d.date);
+          return { sortKey, label: formatChartDate(sortKey), visitors: d.users, pageViews: d.page_views };
+        })
+  ).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+
   const leadChartData = Object.entries(
-    leadEvents.reduce<Record<string, { label: string; confirmedLeads: number; intentClicks: number }>>(
+    leadEvents.reduce<Record<string, { sortKey: string; label: string; confirmedLeads: number; intentClicks: number }>>(
       (acc, ev) => {
-        const day = ev.created_at.split(',')[0] || ev.created_at;
-        if (!acc[day]) acc[day] = { label: day, confirmedLeads: 0, intentClicks: 0 };
-        if (ev.is_confirmed_lead) acc[day].confirmedLeads += 1;
-        else acc[day].intentClicks += 1;
+        const sortKey = toDateSortKey(ev.created_at);
+        if (!acc[sortKey]) {
+          acc[sortKey] = { sortKey, label: formatChartDate(sortKey), confirmedLeads: 0, intentClicks: 0 };
+        }
+        if (ev.is_confirmed_lead) acc[sortKey].confirmedLeads += 1;
+        else acc[sortKey].intentClicks += 1;
         return acc;
       },
       {}
     )
-  ).map(([, v]) => v);
+  )
+    .map(([, v]) => v)
+    .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
 
   const statusChartData = [
     { name: 'Live', value: liveWebsites, color: '#10b981' },
@@ -181,7 +237,7 @@ export function DashboardPage() {
   const performanceData = websites
     .filter((w) => w.response_time !== null)
     .slice(0, 6)
-    .map((w) => ({ name: w.domain, ms: w.response_time || 0 }));
+    .map((w) => ({ name: w.domain, url: w.url || `https://${w.domain}`, ms: w.response_time || 0 }));
 
   return (
     <div className="space-y-6">
@@ -392,37 +448,19 @@ export function DashboardPage() {
           <div
             className="h-64 w-full"
             style={
-              (summary?.daily_trend?.length || analyticsAgg?.ga4.daily_trend?.length)
-                ? {
-                    maxWidth: `${Math.max(
-                      320,
-                      (summary?.daily_trend?.length || analyticsAgg?.ga4.daily_trend?.length || 0) * 120
-                    )}px`,
-                  }
+              visitorChartData.length > 0
+                ? { maxWidth: `${Math.max(320, visitorChartData.length * 120)}px` }
                 : undefined
             }
           >
-            {(!summary?.daily_trend || summary.daily_trend.length === 0) &&
-            (!analyticsAgg?.ga4.daily_trend || analyticsAgg.ga4.daily_trend.length === 0) ? (
+            {visitorChartData.length === 0 ? (
               <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
                 No visitor trend data recorded yet for this date range.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
-                  data={
-                    summary?.daily_trend?.length
-                      ? summary.daily_trend.map((d) => ({
-                          label: d.date,
-                          visitors: d.visitors,
-                          pageViews: d.page_views,
-                        }))
-                      : (analyticsAgg?.ga4.daily_trend ?? []).map((d) => ({
-                          label: d.date,
-                          visitors: d.users,
-                          pageViews: d.page_views,
-                        }))
-                  }
+                  data={visitorChartData}
                   margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
                   barCategoryGap="15%"
                   barGap={4}
@@ -519,20 +557,58 @@ export function DashboardPage() {
             <h2 className="text-base font-semibold text-[#212121]">Website Performance</h2>
             <p className="text-xs text-slate-500">Response time in milliseconds (ms)</p>
           </div>
-          <div className="h-64 w-full">
+          <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={performanceData} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
+              <BarChart data={performanceData} margin={{ top: 10, right: 12, left: 0, bottom: 16 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                 <XAxis
                   dataKey="name"
                   interval={0}
-                  tick={{ fontSize: 11, fill: '#64748b' }}
+                  height={60}
+                  tick={(props: { x?: number | string; y?: number | string; payload?: { value?: string } }) => {
+                    const x = Number(props.x ?? 0);
+                    const y = Number(props.y ?? 0);
+                    const full = String(props.payload?.value ?? '');
+                    const label = full.length > 16 ? `${full.slice(0, 14)}…` : full;
+                    return (
+                      <g transform={`translate(${x},${y})`}>
+                        <title>{`https://${full}`}</title>
+                        <text
+                          x={0}
+                          y={0}
+                          dy={12}
+                          textAnchor="end"
+                          fill="#64748b"
+                          fontSize={11}
+                          transform="rotate(-28)"
+                        >
+                          {label}
+                        </text>
+                      </g>
+                    );
+                  }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                <Tooltip cursor={{ fill: 'rgba(37, 99, 235, 0.06)', stroke: 'none', strokeWidth: 0 }} />
-                <Bar dataKey="ms" name="Response (ms)" fill="#0a1630" barSize={75} activeBar={{ stroke: 'none', strokeWidth: 0, fillOpacity: 0.88 }} radius={[6, 6, 0, 0]} />
+                <Tooltip
+                  cursor={{ fill: 'rgba(37, 99, 235, 0.06)', stroke: 'none', strokeWidth: 0 }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload || !payload.length) return null;
+                    const item = payload[0]?.payload as { name?: string; url?: string; ms?: number } | undefined;
+                    if (!item) return null;
+                    return (
+                      <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
+                        <div className="font-semibold text-[#212121]">{item.name}</div>
+                        <div className="text-[11px] text-[#2563eb]">{item.url}</div>
+                        <div className="mt-1 text-slate-600">
+                          Response: <span className="font-semibold text-[#0a1630]">{item.ms} ms</span>
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar dataKey="ms" name="Response (ms)" fill="#0a1630" maxBarSize={56} activeBar={{ stroke: 'none', strokeWidth: 0, fillOpacity: 0.88 }} radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -566,6 +642,9 @@ export function DashboardPage() {
                 </div>
               </Link>
             ))}
+            {topByVisitors.length === 0 && (
+              <p className="py-6 text-center text-xs text-slate-400">No visitor data recorded yet.</p>
+            )}
           </div>
         </div>
 
@@ -589,7 +668,9 @@ export function DashboardPage() {
                 <div className="text-sm font-medium text-[#212121]">
                   {idx + 1}. {site.domain}
                 </div>
-                <div className="text-sm font-semibold text-emerald-600">{site.leads} leads</div>
+                <div className="text-sm font-semibold text-emerald-600">
+                  {site.leads} {site.leads === 1 ? 'lead' : 'leads'}
+                </div>
               </Link>
             ))}
           </div>

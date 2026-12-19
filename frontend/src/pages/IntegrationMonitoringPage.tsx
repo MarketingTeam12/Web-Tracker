@@ -130,8 +130,16 @@ export function IntegrationMonitoringPage() {
         });
       }
       await Promise.all([loadMonitoring(), loadHistory()]);
-    } catch {
-      setSyncFeedback({ ok: false, text: 'Manual sync request failed.' });
+    } catch (err: unknown) {
+      const axErr = err as { response?: { status?: number; data?: { detail?: string; error?: string } }; message?: string };
+      const code = axErr?.response?.status;
+      const reason = axErr?.response?.data?.detail || axErr?.response?.data?.error || axErr?.message;
+      setSyncFeedback({
+        ok: false,
+        text: code
+          ? `Manual sync failed (HTTP ${code}): ${reason || 'Request rejected.'}`
+          : reason || 'Manual sync request failed.',
+      });
     } finally {
       setSyncing(false);
     }
@@ -228,7 +236,7 @@ export function IntegrationMonitoringPage() {
                       {monitoring.scheduler.cadence[key]}
                     </span>
                   </div>
-                  <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
                     <div className="rounded-lg bg-emerald-50 p-2">
                       <div className="text-[10px] text-emerald-700">Connected</div>
                       <div className="text-base font-bold text-emerald-700">{st.connected}</div>
@@ -236,6 +244,10 @@ export function IntegrationMonitoringPage() {
                     <div className="rounded-lg bg-red-50 p-2">
                       <div className="text-[10px] text-red-700">Failed</div>
                       <div className="text-base font-bold text-red-700">{st.failed}</div>
+                    </div>
+                    <div className="rounded-lg bg-amber-50 p-2">
+                      <div className="text-[10px] text-amber-700">Never Synced</div>
+                      <div className="text-base font-bold text-amber-700">{st.never_synced}</div>
                     </div>
                     <div className="rounded-lg bg-slate-100 p-2">
                       <div className="text-[10px] text-slate-600">Unconfigured</div>

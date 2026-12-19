@@ -19,7 +19,7 @@ def _deliver_lead_email(lead_id: int):
     except Lead.DoesNotExist:
         return
 
-    recipient = getattr(settings, 'LEAD_NOTIFICATION_EMAIL', 'internshiphoney@gmail.com')
+    recipient = getattr(settings, 'LEAD_NOTIFICATION_EMAIL', 'sales@honeytranslations.com')
     if not recipient:
         return
 

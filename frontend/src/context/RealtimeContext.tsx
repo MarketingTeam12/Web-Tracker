@@ -150,13 +150,18 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     let notifReconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let visitorReconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let closedByUnmount = false;
+    let notifConnectedOnce = false;
+    let visitorConnectedOnce = false;
 
     const connectNotifications = () => {
       if (closedByUnmount) return;
       notifWs = new WebSocket(buildWsUrl('/ws/website-traker/notifications/'));
       notifWs.onopen = () => {
         setWsConnected(true);
-        refreshNotifications();
+        if (notifConnectedOnce) {
+          refreshNotifications();
+        }
+        notifConnectedOnce = true;
       };
       notifWs.onmessage = (ev) => {
         try {
@@ -204,7 +209,10 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       if (closedByUnmount) return;
       visitorWs = new WebSocket(buildWsUrl('/ws/website-traker/live-visitors/'));
       visitorWs.onopen = () => {
-        refreshLiveVisitors();
+        if (visitorConnectedOnce) {
+          refreshLiveVisitors();
+        }
+        visitorConnectedOnce = true;
       };
       visitorWs.onmessage = (ev) => {
         try {

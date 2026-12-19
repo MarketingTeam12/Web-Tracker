@@ -150,7 +150,7 @@ export function UsersPage() {
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {st}
+              {st === 'Offline' ? 'Exited' : st}
             </button>
           ))}
         </div>
@@ -210,7 +210,7 @@ export function UsersPage() {
                         STATUS_BADGE[v.status] || 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      {v.status}
+                      {v.status === 'Offline' ? 'Exited' : v.status}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-500">

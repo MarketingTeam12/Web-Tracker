@@ -1,6 +1,6 @@
 {
-  "name": "Website Traker",
-  "short_name": "WebTraker",
+  "name": "Website Tracker",
+  "short_name": "WebTracker",
   "start_url": "/website-traker",
   "display": "standalone",
   "background_color": "#ffffff",

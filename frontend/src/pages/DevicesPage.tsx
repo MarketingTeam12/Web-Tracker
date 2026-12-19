@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Laptop, Monitor, Smartphone, Tablet, Tv } from 'lucide-react';
 import {
   Bar,
@@ -12,31 +12,30 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { apiClient } from '../api/client';
 import { DateFilterBar } from '../components/DateFilterBar';
 import { DemoBanner } from '../components/DemoBanner';
 import { useTracker } from '../context/TrackerContext';
 
-interface DeviceStat {
+interface DeviceRow {
   device: string;
-  category: 'Desktop' | 'Laptop' | 'Mobile' | 'Tablet' | 'iPad' | 'Other';
-  share: number;
-  bounceRate: string;
-  avgSession: string;
+  category: 'Desktop' | 'Laptop' | 'Mobile' | 'Tablet' | 'iPad' | 'Other' | string;
+  visitors: number;
+  percent: number;
+  page_views: number;
+  leads: number;
+  avg_session: string;
+  bounce_rate: string;
 }
 
-const DEVICE_PROFILES: DeviceStat[] = [
-  { device: 'Desktop (PC / iMac)', category: 'Desktop', share: 0.28, bounceRate: '37.2%', avgSession: '3m 54s' },
-  { device: 'Laptop (Windows / MacBook)', category: 'Laptop', share: 0.21, bounceRate: '39.1%', avgSession: '3m 30s' },
-  { device: 'Mobile (Android)', category: 'Mobile', share: 0.28, bounceRate: '44.1%', avgSession: '2m 18s' },
-  { device: 'Mobile (iPhone / iOS)', category: 'Mobile', share: 0.13, bounceRate: '41.6%', avgSession: '2m 35s' },
-  { device: 'iPad (iPadOS)', category: 'iPad', share: 0.06, bounceRate: '36.2%', avgSession: '3m 15s' },
-  { device: 'Android Tablet', category: 'Tablet', share: 0.03, bounceRate: '40.5%', avgSession: '2m 48s' },
-  { device: 'Other Devices (Smart TV / Console)', category: 'Other', share: 0.01, bounceRate: '52.0%', avgSession: '1m 30s' },
-];
+interface DevicesApiResponse {
+  total_visitors: number;
+  devices: DeviceRow[];
+}
 
 const PIE_COLORS = ['#2563eb', '#1d4ed8', '#60a5fa', '#0a1630', '#10b981', '#93c5fd', '#94a3b8'];
 
-function getDeviceIcon(category: DeviceStat['category']) {
+function getDeviceIcon(category: string) {
   switch (category) {
     case 'Desktop':
       return Monitor;
@@ -53,32 +52,42 @@ function getDeviceIcon(category: DeviceStat['category']) {
 }
 
 export function DevicesPage() {
-  const { websites } = useTracker();
+  const { websites, dateRange, customStartDate, customEndDate } = useTracker();
   const [selectedWebsiteId, setSelectedWebsiteId] = useState<'all' | number>('all');
+  const [rows, setRows] = useState<DeviceRow[]>([]);
+  const [totalVisitors, setTotalVisitors] = useState(0);
+  const [loading, setLoading] = useState(true);
 
-  const baseStats = useMemo(() => {
-    if (selectedWebsiteId === 'all') {
-      return {
-        visitors: websites.reduce((sum, w) => sum + w.visitors, 0),
-        pageViews: websites.reduce((sum, w) => sum + w.page_views, 0),
-        leads: websites.reduce((sum, w) => sum + w.leads, 0),
-      };
-    }
-    const site = websites.find((w) => w.id === selectedWebsiteId);
-    return {
-      visitors: site?.visitors ?? 0,
-      pageViews: site?.page_views ?? 0,
-      leads: site?.leads ?? 0,
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const params: Record<string, string | number> = {
+      date_range: dateRange,
+      ...(dateRange === 'custom' ? { start_date: customStartDate, end_date: customEndDate } : {}),
+      ...(selectedWebsiteId !== 'all' ? { website_id: selectedWebsiteId } : {}),
     };
-  }, [websites, selectedWebsiteId]);
+    apiClient
+      .get<DevicesApiResponse>('/devices/', { params })
+      .then((res) => {
+        if (!active) return;
+        setRows(res.data?.devices ?? []);
+        setTotalVisitors(res.data?.total_visitors ?? 0);
+      })
+      .catch(() => {
+        if (!active) return;
+        setRows([]);
+        setTotalVisitors(0);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedWebsiteId, dateRange, customStartDate, customEndDate]);
 
-  const rows = DEVICE_PROFILES.map((d) => ({
-    ...d,
-    visitors: Math.round(baseStats.visitors * d.share),
-    pageViews: Math.round(baseStats.pageViews * d.share),
-    leads: Math.round(baseStats.leads * d.share),
-    percent: Math.round(d.share * 100),
-  }));
+  const pctLabel = (count: number) =>
+    totalVisitors > 0 ? `${Math.round((count / totalVisitors) * 100)}% of traffic` : '0% of traffic';
 
   const desktopTotal = rows.filter((r) => r.category === 'Desktop').reduce((s, r) => s + r.visitors, 0);
   const laptopTotal = rows.filter((r) => r.category === 'Laptop').reduce((s, r) => s + r.visitors, 0);
@@ -89,11 +98,11 @@ export function DevicesPage() {
   const otherTotal = rows.filter((r) => r.category === 'Other').reduce((s, r) => s + r.visitors, 0);
 
   const summaryCards = [
-    { label: 'Desktop Visitors', value: desktopTotal.toLocaleString(), sub: '28% of traffic', icon: Monitor },
-    { label: 'Laptop Visitors', value: laptopTotal.toLocaleString(), sub: '21% of traffic', icon: Laptop },
-    { label: 'Mobile Visitors', value: mobileTotal.toLocaleString(), sub: '41% of traffic', icon: Smartphone },
-    { label: 'iPad & Tablet', value: tabletIpadTotal.toLocaleString(), sub: '9% of traffic', icon: Tablet },
-    { label: 'Other Devices', value: otherTotal.toLocaleString(), sub: '1% of traffic', icon: Tv },
+    { label: 'Desktop Visitors', value: desktopTotal.toLocaleString(), sub: pctLabel(desktopTotal), icon: Monitor },
+    { label: 'Laptop Visitors', value: laptopTotal.toLocaleString(), sub: pctLabel(laptopTotal), icon: Laptop },
+    { label: 'Mobile Visitors', value: mobileTotal.toLocaleString(), sub: pctLabel(mobileTotal), icon: Smartphone },
+    { label: 'iPad & Tablet', value: tabletIpadTotal.toLocaleString(), sub: pctLabel(tabletIpadTotal), icon: Tablet },
+    { label: 'Other Devices', value: otherTotal.toLocaleString(), sub: pctLabel(otherTotal), icon: Tv },
   ];
 
   return (
@@ -254,13 +263,20 @@ export function DevicesPage() {
                     </td>
                     <td className="px-4 py-3 font-medium">{r.visitors.toLocaleString()}</td>
                     <td className="px-4 py-3">{r.percent}%</td>
-                    <td className="px-4 py-3">{r.pageViews.toLocaleString()}</td>
+                    <td className="px-4 py-3">{r.page_views.toLocaleString()}</td>
                     <td className="px-4 py-3 font-semibold text-emerald-700">{r.leads}</td>
-                    <td className="px-4 py-3 text-slate-600">{r.avgSession}</td>
-                    <td className="px-4 py-3 text-slate-600">{r.bounceRate}</td>
+                    <td className="px-4 py-3 text-slate-600">{r.avg_session}</td>
+                    <td className="px-4 py-3 text-slate-600">{r.bounce_rate}</td>
                   </tr>
                 );
               })}
+              {!loading && rows.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-500">
+                    No device data recorded for this selection.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

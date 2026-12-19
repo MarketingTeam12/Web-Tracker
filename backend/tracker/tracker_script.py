@@ -88,11 +88,19 @@ TRACKER_JS = r"""(function () {
 
   var urlParams = new URLSearchParams(window.location.search);
   var refHost = 'direct';
+  var hasExternalRef = false;
   try {
-    if (document.referrer) refHost = new URL(document.referrer).hostname || 'direct';
+    if (document.referrer) {
+      var parsedRef = new URL(document.referrer).hostname.toLowerCase().replace(/^www\./, '');
+      var curHost = window.location.hostname.toLowerCase().replace(/^www\./, '');
+      if (parsedRef && parsedRef !== curHost) {
+        refHost = parsedRef;
+        hasExternalRef = true;
+      }
+    }
   } catch (e) {}
   var source = urlParams.get('utm_source') || refHost;
-  var medium = urlParams.get('utm_medium') || (document.referrer ? 'referral' : '(none)');
+  var medium = urlParams.get('utm_medium') || (hasExternalRef ? 'referral' : '(none)');
 
   function sendEvent(eventType, extra, useBeacon) {
     if (window.WT_CONSENT === false) return;
@@ -243,6 +251,8 @@ TRACKER_JS = r"""(function () {
   }, { passive: true });
 
   // Track form submissions safely (never passwords/cards)
+  var lastFormSig = '';
+  var lastFormAt = 0;
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form || form.getAttribute('data-wt-chat-form') === '1') return;
@@ -251,12 +261,20 @@ TRACKER_JS = r"""(function () {
     var emailEl = form.querySelector('input[type="email"], input[name*="email" i]');
     var phoneEl = form.querySelector('input[type="tel"], input[name*="phone" i], input[name*="mobile" i]');
     var formType = form.getAttribute('data-tracker-form') || 'Contact Form';
+    var nameVal = nameEl ? nameEl.value.trim().slice(0, 120) : '';
+    var emailVal = emailEl ? emailEl.value.trim().slice(0, 180) : '';
+    var phoneVal = phoneEl ? phoneEl.value.trim().slice(0, 40) : '';
+    var sig = formType + '|' + nameVal + '|' + emailVal + '|' + phoneVal;
+    var nowMs = Date.now();
+    if (sig === lastFormSig && (nowMs - lastFormAt) < 5000) return;
+    lastFormSig = sig;
+    lastFormAt = nowMs;
 
     sendEvent('form_submit', {
       form_type: formType,
-      name: nameEl ? nameEl.value.slice(0, 120) : '',
-      email: emailEl ? emailEl.value.slice(0, 180) : '',
-      phone: phoneEl ? phoneEl.value.slice(0, 40) : ''
+      name: nameVal,
+      email: emailVal,
+      phone: phoneVal
     }, true);
   });
 
@@ -450,8 +468,8 @@ def test_visitor_view(request):
         {options_html}
       </select>
     </div>
-    <p style="color:#475569;">Use this page to test live visitors, form leads, and live chat in Website Traker.</p>
-    <form data-tracker-form="Request a Quote" onsubmit="event.preventDefault(); document.getElementById('msg').textContent='Form submitted! Check Leads & Notifications in Website Traker.';" style="display:grid;gap:10px;padding:16px;border:1px solid #e2e8f0;border-radius:12px;">
+    <p style="color:#475569;">Use this page to test live visitors, form leads, and live chat in Website Tracker.</p>
+    <form data-tracker-form="Request a Quote" onsubmit="event.preventDefault(); document.getElementById('msg').textContent='Form submitted! Check Leads & Notifications in Website Tracker.';" style="display:grid;gap:10px;padding:16px;border:1px solid #e2e8f0;border-radius:12px;">
       <input name="name" placeholder="Your Name" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;" />
       <input type="email" name="email" placeholder="Email" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;" />
       <input type="tel" name="phone" placeholder="Phone" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;" />

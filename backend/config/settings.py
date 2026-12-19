@@ -190,7 +190,7 @@ STATIC_URL = 'static/'
 
 
 # Email Configuration (Django 6.1 MAILERS)
-LEAD_NOTIFICATION_EMAIL = os.getenv('LEAD_NOTIFICATION_EMAIL', 'internshiphoney@gmail.com')
+LEAD_NOTIFICATION_EMAIL = os.getenv('LEAD_NOTIFICATION_EMAIL', 'sales@honeytranslations.com')
 _EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 _EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', _EMAIL_HOST_USER or 'noreply@websitetraker.local')

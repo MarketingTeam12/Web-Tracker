@@ -261,10 +261,31 @@ def analytics_website_visitors_view(request, website_id: str):
     })
 
 
+def _check_manual_sync_allowed(request):
+    user = getattr(request, 'user', None)
+    if user and user.is_authenticated:
+        if user.is_superuser or user.groups.filter(name='Developer').exists():
+            return None
+        return Response(
+            {'detail': 'Developer role required to run manual sync.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    role = request.headers.get('X-User-Role', 'Developer')
+    if role != 'Developer':
+        return Response(
+            {'detail': f'Role "{role}" is read-only. Switch to Developer to run manual sync.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    return None
+
+
 @api_view(['POST'])
 @authentication_classes([])
-@permission_classes([IsDeveloperOrReadOnly])
+@permission_classes([AllowAny])
 def analytics_website_refresh_view(request, website_id: str):
+    denied = _check_manual_sync_allowed(request)
+    if denied is not None:
+        return denied
     site = get_website_by_id(website_id)
     if not site:
         return Response({'error': 'Website not found'}, status=status.HTTP_404_NOT_FOUND)
@@ -297,8 +318,11 @@ def analytics_website_refresh_view(request, website_id: str):
 
 @api_view(['POST'])
 @authentication_classes([])
-@permission_classes([IsDeveloperOrReadOnly])
+@permission_classes([AllowAny])
 def analytics_refresh_all_view(request):
+    denied = _check_manual_sync_allowed(request)
+    if denied is not None:
+        return denied
     preset, start_date, end_date = _date_params(request)
     include_clarity = str(request.query_params.get('include_clarity', '')).lower() in ('1', 'true')
     res = sync_all_websites_integrations(
@@ -448,7 +472,7 @@ def analytics_website_sync_history_view(request, website_id: str):
 
 
 def _check_registered_scheduler_tasks() -> dict:
-    """Safely check whether WebTracker-Sync-* tasks are registered in Windows Task Scheduler."""
+    """Safely check whether WebTracker-Sync-* tasks (Windows) or systemd timers (Linux) are registered."""
     tasks = []
     if os.name == 'nt':
         for name in (
@@ -468,6 +492,24 @@ def _check_registered_scheduler_tasks() -> dict:
                     tasks.append({'name': name, 'registered': True})
             except Exception:
                 pass
+    else:
+        for unit in ('honeywebtracker-sync.timer', 'honeywebtracker-uptime.timer'):
+            registered = False
+            try:
+                proc = subprocess.run(
+                    ['systemctl', 'is-enabled', unit],
+                    capture_output=True,
+                    text=True,
+                    timeout=2,
+                )
+                if proc.returncode == 0 and proc.stdout.strip() in ('enabled', 'static', 'indirect'):
+                    registered = True
+            except Exception:
+                pass
+            if not registered and os.path.exists(f'/etc/systemd/system/timers.target.wants/{unit}'):
+                registered = True
+            if registered:
+                tasks.append({'name': unit, 'registered': True})
     return {
         'registered': len(tasks) > 0,
         'registered_count': len(tasks),
@@ -501,7 +543,7 @@ def analytics_monitoring_view(request):
         total_failures=Count('id', filter=Q(connected=False)),
     )
     last_sched = (
-        IntegrationSyncHistory.objects.filter(triggered_by='scheduler')
+        IntegrationSyncHistory.objects.filter(triggered_by__in=['scheduler', 'systemd-timer'])
         .order_by('-synced_at')
         .values('provider', 'status', 'synced_at', 'website__domain')
         .first()
